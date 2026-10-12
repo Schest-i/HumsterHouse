@@ -42,9 +42,9 @@ namespace Lab4.MAUI.SQLite.ViewModels
             }
         }
 
-        public ObservableCollection<HamsterRow> Alive { get; } = [];
-        public ObservableCollection<HamsterRow> Archived { get; } = [];
-        public ObservableCollection<EventRow> Events { get; } = [];
+        public ObservableCollection<HamsterRow> Alive { get; private set; } = [];
+        public ObservableCollection<HamsterRow> Archived { get; private set; } = [];
+        public ObservableCollection<EventRow> Events { get; private set; } = [];
         public AsyncCommand RefreshCommand { get; }
         public AsyncCommand CatchCommand { get; }
         public AsyncCommand FeedAndWaterAllCommand { get; }
@@ -72,6 +72,28 @@ namespace Lab4.MAUI.SQLite.ViewModels
             return RunAsync(async () =>
             {
                 await engine.RefreshAsync();
+                Update();
+            });
+        }
+
+        public Task ClearArchiveAsync()
+        {
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
+                await engine.ClearArchiveAsync();
+                Update();
+                if (Archived.Count > 0)
+                    Status = $"Сохранены родители активных беременностей: {Archived.Count}.";
+            });
+        }
+
+        public Task ClearJournalAsync()
+        {
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
+                await engine.ClearJournalAsync();
                 Update();
             });
         }
@@ -143,26 +165,20 @@ namespace Lab4.MAUI.SQLite.ViewModels
             var snapshot = Snapshot;
             if (snapshot is null)
                 return;
-            Replace(Alive, snapshot.Hamsters.Where(h => h.IsAlive).Select(h => CreateRow(h, snapshot)));
-            Replace(Archived, snapshot.Hamsters.Where(h => !h.IsAlive).Select(h => CreateRow(h, snapshot)));
-            Replace(Events, snapshot.Events.Select(e => new EventRow(e)));
+            var pregnancies = snapshot.Pregnancies.Where(p => p.Status == PregnancyStatus.Active)
+                .GroupBy(p => p.MotherId).ToDictionary(group => group.Key, group => group.First());
+            Alive = new ObservableCollection<HamsterRow>(snapshot.Hamsters.Where(h => h.IsAlive)
+                .Select(h => new HamsterRow(h, snapshot.Now, pregnancies.GetValueOrDefault(h.Id))));
+            Archived = new ObservableCollection<HamsterRow>(snapshot.Hamsters.Where(h => !h.IsAlive)
+                .Select(h => new HamsterRow(h, snapshot.Now, null)));
+            Events = new ObservableCollection<EventRow>(snapshot.Events.Select(e => new EventRow(e)));
+            Changed(nameof(Alive));
+            Changed(nameof(Archived));
+            Changed(nameof(Events));
             Population = $"В загоне: {Alive.Count} · В архиве: {Archived.Count}";
             ClockText = $"Игровое время: {snapshot.Now.ToLocalTime():dd.MM.yyyy HH:mm}" +
                 (snapshot.DebugTimeOffset == 0 ? "" : $" · Сдвиг +{snapshot.DebugTimeOffset / 3600.0:0.#} ч");
         }
 
-        private static HamsterRow CreateRow(Hamster hamster, GameSnapshot snapshot)
-        {
-            var pregnancy = snapshot.Pregnancies.FirstOrDefault(p =>
-                p.MotherId == hamster.Id && p.Status == PregnancyStatus.Active);
-            return new HamsterRow(hamster, snapshot.Now, pregnancy);
-        }
-
-        private static void Replace<T>(ObservableCollection<T> collection, IEnumerable<T> items)
-        {
-            collection.Clear();
-            foreach (var item in items)
-                collection.Add(item);
-        }
     }
 }

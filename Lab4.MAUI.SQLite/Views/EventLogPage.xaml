@@ -10,6 +10,8 @@
             <Label Text="Журнал событий" Style="{StaticResource TitleLabel}" />
             <Label Text="Последние 200 событий · Новые сверху" />
             <Button Text="Обновить" Command="{Binding RefreshCommand}" />
+            <Button Text="Очистить журнал" Style="{StaticResource DeleteButton}"
+                    Clicked="OnClearJournalClicked" />
         </VerticalStackLayout>
         <CollectionView Grid.Row="1" Margin="16,0" ItemsSource="{Binding Events}">
             <CollectionView.EmptyView>

@@ -44,7 +44,7 @@ namespace Lab4.MAUI.SQLite.Services
                 UpdateHappiness(alive, cursor, next);
 
                 // Equal timestamps: deaths, births, breeding, then Judgment Night.
-                await ProcessDeathsAsync(s, alive, next);
+                ProcessDeaths(s, alive, next);
                 CancelPregnancies(s);
                 await ProcessBirthsAsync(s, next);
 
@@ -56,7 +56,7 @@ namespace Lab4.MAUI.SQLite.Services
 
                 if (midnight <= next)
                 {
-                    await JudgmentNightAsync(s, next);
+                    JudgmentNight(s, next);
                     CancelPregnancies(s);
                     midnight = NextMidnight(next);
                 }
@@ -91,36 +91,43 @@ namespace Lab4.MAUI.SQLite.Services
             }
         }
 
-        private static async Task ProcessDeathsAsync(Simulation s, List<Hamster> alive, DateTimeOffset at)
+        private static void ProcessDeaths(Simulation s, List<Hamster> alive, DateTimeOffset at)
         {
             foreach (var hamster in alive.Where(h => DeathAt(h) <= at))
             {
                 hamster.IsAlive = false;
                 hamster.Health = 0;
-                await s.LogAtAsync(at, GameEventType.Death, $"{hamster.Name} (#{hamster.Id}) умер от голода или жажды.", hamster.Id);
+                s.LogAt(at, GameEventType.Death, $"{hamster.Name} (#{hamster.Id}) умер от голода или жажды.", hamster.Id);
             }
         }
 
         private async Task ProcessBirthsAsync(Simulation s, DateTimeOffset at)
         {
-            foreach (var pregnancy in s.Pregnancies.Where(p => p.Status == PregnancyStatus.Active && p.DueAt <= at).ToList())
+            var children = new List<Hamster>();
+            var mutatedChildren = new HashSet<Hamster>();
+            foreach (var pregnancy in s.Pregnancies.Where(p => p.Status == PregnancyStatus.Active && p.DueAt <= at))
             {
                 var mother = s.Find(pregnancy.MotherId);
                 var father = s.Find(pregnancy.FatherId);
                 for (var i = 0; i < pregnancy.LitterSize; i++)
                 {
                     var (child, mutated) = genetics.CreateChild(mother, father, at);
-                    await s.Database.SaveHamsterAsync(child);
-                    s.Hamsters.Add(child);
-                    await s.LogAtAsync(at, GameEventType.Birth,
-                        $"Родился {child.Name} (#{child.Id}), поколение {child.Generation}. Родители: #{mother.Id} и #{father.Id}.",
-                        child.Id);
+                    children.Add(child);
                     if (mutated)
-                        await s.LogAtAsync(at, GameEventType.Mutation,
-                            $"У {child.Name} (#{child.Id}) произошла мутация характеристик.", child.Id);
+                        mutatedChildren.Add(child);
                 }
-
                 pregnancy.Status = PregnancyStatus.Completed;
+            }
+
+            await s.Database.InsertHamstersAsync(children);
+            s.Hamsters.AddRange(children);
+            foreach (var child in children)
+            {
+                s.LogAt(at, GameEventType.Birth,
+                    $"Родился {child.Name} (#{child.Id}), поколение {child.Generation}. Родители: #{child.MotherId} и #{child.FatherId}.", child.Id);
+                if (mutatedChildren.Contains(child))
+                    s.LogAt(at, GameEventType.Mutation,
+                        $"У {child.Name} (#{child.Id}) произошла мутация характеристик.", child.Id);
             }
         }
 
@@ -160,6 +167,7 @@ namespace Lab4.MAUI.SQLite.Services
                 .ToList();
             if (males.Count == 0 || females.Count == 0)
                 return;
+            var pregnancies = new List<Pregnancy>();
             foreach (var mother in females)
             {
                 var father = males[Random.Shared.Next(males.Count)];
@@ -171,12 +179,13 @@ namespace Lab4.MAUI.SQLite.Services
                     DueAt = at + GameRules.PregnancyDuration,
                     LitterSize = RandomLitterSize()
                 };
-                await s.Database.SavePregnancyAsync(pregnancy);
-                s.Pregnancies.Add(pregnancy);
-                await s.LogAtAsync(at, GameEventType.Breeding,
+                pregnancies.Add(pregnancy);
+                s.LogAt(at, GameEventType.Breeding,
                     $"{mother.Name} (#{mother.Id}) ждёт {pregnancy.LitterSize} детёнышей от {father.Name} (#{father.Id}).",
                     mother.Id);
             }
+            await s.Database.InsertPregnanciesAsync(pregnancies);
+            s.Pregnancies.AddRange(pregnancies);
         }
 
         private static int RandomLitterSize()
@@ -184,12 +193,12 @@ namespace Lab4.MAUI.SQLite.Services
             return Random.Shared.Next(GameRules.MinimumLitterSize, GameRules.MaximumLitterSize + 1);
         }
 
-        private async Task JudgmentNightAsync(Simulation s, DateTimeOffset at)
+        private void JudgmentNight(Simulation s, DateTimeOffset at)
         {
             var participants = s.Hamsters.Where(h => h.IsActive).ToList();
             if (participants.Count < 2 || participants.All(h => h.Happiness >= GameRules.UnhappyThreshold))
                 return;
-            await s.LogAtAsync(at, GameEventType.JudgmentNight, $"Началась Судная ночь. Участников: {participants.Count}.");
+            s.LogAt(at, GameEventType.JudgmentNight, $"Началась Судная ночь. Участников: {participants.Count}.");
             while (participants.Count > 1)
             {
                 var shuffled = participants.ToArray();
@@ -205,14 +214,14 @@ namespace Lab4.MAUI.SQLite.Services
 
                     var (winner, loser) = battles.Fight(shuffled[i], shuffled[i + 1]);
                     winners.Add(winner);
-                    await s.LogAtAsync(at, GameEventType.Battle, $"{winner.Name} (#{winner.Id}) победил {loser.Name} (#{loser.Id}).", winner.Id);
-                    await s.LogAtAsync(at, GameEventType.Death, $"{loser.Name} (#{loser.Id}) погиб в Судную ночь.", loser.Id);
+                    s.LogAt(at, GameEventType.Battle, $"{winner.Name} (#{winner.Id}) победил {loser.Name} (#{loser.Id}).", winner.Id);
+                    s.LogAt(at, GameEventType.Death, $"{loser.Name} (#{loser.Id}) погиб в Судную ночь.", loser.Id);
                 }
 
                 participants = winners;
             }
 
-            await s.LogAtAsync(at, GameEventType.JudgmentNight, $"Судная ночь завершена. Выжил {participants[0].Name} (#{participants[0].Id}).", participants[0].Id);
+            s.LogAt(at, GameEventType.JudgmentNight, $"Судная ночь завершена. Выжил {participants[0].Name} (#{participants[0].Id}).", participants[0].Id);
         }
 
         public DateTimeOffset NextMidnight(DateTimeOffset after)

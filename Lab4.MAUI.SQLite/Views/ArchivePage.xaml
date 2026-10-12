@@ -7,7 +7,11 @@
                        x:DataType="vm:GameViewModel"
                        Title="Архив">
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-        <Label Text="История поколений" Style="{StaticResource TitleLabel}" Margin="16" />
+        <VerticalStackLayout Padding="16" Spacing="10">
+            <Label Text="История поколений" Style="{StaticResource TitleLabel}" />
+            <Button Text="Очистить архив" Style="{StaticResource DeleteButton}"
+                    Clicked="OnClearArchiveClicked" />
+        </VerticalStackLayout>
         <CollectionView x:Name="HamsterList" Grid.Row="1" Margin="16,0"
                         ItemsSource="{Binding Archived}" SelectionMode="Single"
                         ItemTemplate="{StaticResource HamsterTemplate}">

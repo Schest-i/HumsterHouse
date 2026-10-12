@@ -7,10 +7,10 @@ namespace Lab4.MAUI.SQLite.Data
     {
         private readonly SemaphoreSlim initializationLock = new(1, 1);
         private SQLiteAsyncConnection? database;
-        // Lazy initialization, as in the manual. Concurrent first requests
-        // must wait until every table has been created successfully.
         private async Task<SQLiteAsyncConnection> GetDatabaseAsync()
         {
+            if (database is not null)
+                return database;
             await initializationLock.WaitAsync();
             try
             {
@@ -97,6 +97,26 @@ namespace Lab4.MAUI.SQLite.Data
             await db.ExecuteAsync("UPDATE GameEvents SET HamsterId = NULL WHERE HamsterId = ?", hamsterId);
         }
 
+        public async Task ClearEventsAsync()
+        {
+            var db = await GetDatabaseAsync();
+            await db.DeleteAllAsync<GameEvent>();
+        }
+
+        public async Task DeleteArchivedHamstersAsync(IEnumerable<int> hamsterIds)
+        {
+            var db = await GetDatabaseAsync();
+            foreach (var batch in hamsterIds.Chunk(400))
+            {
+                var placeholders = string.Join(", ", batch.Select(id => "?"));
+                var parameters = batch.Cast<object>().ToArray();
+                await db.ExecuteAsync($"UPDATE GameEvents SET HamsterId = NULL WHERE HamsterId IN ({placeholders})", parameters);
+                await db.ExecuteAsync($"DELETE FROM Pregnancies WHERE MotherId IN ({placeholders}) OR FatherId IN ({placeholders})",
+                    parameters.Concat(parameters).ToArray());
+                await db.ExecuteAsync($"DELETE FROM Hamsters WHERE Id IN ({placeholders})", parameters);
+            }
+        }
+
         public async Task<GameState?> GetGameStateAsync()
         {
             var db = await GetDatabaseAsync();
@@ -109,6 +129,48 @@ namespace Lab4.MAUI.SQLite.Data
                 throw new ArgumentException("GameState must have Id = 1.", nameof(state));
             var db = await GetDatabaseAsync();
             return await db.InsertOrReplaceAsync(state);
+        }
+
+        public async Task<int> InsertHamstersAsync(IReadOnlyCollection<Hamster> hamsters)
+        {
+            if (hamsters.Count == 0)
+                return 0;
+            if (hamsters.Count == 1)
+                return await SaveHamsterAsync(hamsters.First());
+            var db = await GetDatabaseAsync();
+            return await db.InsertAllAsync(hamsters, runInTransaction: false);
+        }
+
+        public async Task<int> UpdateHamstersAsync(IEnumerable<Hamster> hamsters)
+        {
+            var db = await GetDatabaseAsync();
+            return await db.UpdateAllAsync(hamsters, runInTransaction: false);
+        }
+
+        public async Task<int> InsertPregnanciesAsync(IReadOnlyCollection<Pregnancy> pregnancies)
+        {
+            if (pregnancies.Count == 0)
+                return 0;
+            if (pregnancies.Count == 1)
+                return await SavePregnancyAsync(pregnancies.First());
+            var db = await GetDatabaseAsync();
+            return await db.InsertAllAsync(pregnancies, runInTransaction: false);
+        }
+
+        public async Task<int> UpdatePregnanciesAsync(IEnumerable<Pregnancy> pregnancies)
+        {
+            var db = await GetDatabaseAsync();
+            return await db.UpdateAllAsync(pregnancies, runInTransaction: false);
+        }
+
+        public async Task<int> SaveEventsAsync(IReadOnlyCollection<GameEvent> events)
+        {
+            if (events.Count == 0)
+                return 0;
+            if (events.Count == 1)
+                return await SaveEventAsync(events.First());
+            var db = await GetDatabaseAsync();
+            return await db.InsertAllAsync(events, runInTransaction: false);
         }
 
         // GameEngine serializes operations. Await the whole action before committing.

@@ -13,6 +13,17 @@ namespace Lab4.MAUI.SQLite.Views
             BindingContext = viewModel;
         }
 
+        private async void OnClearJournalClicked(object? sender, EventArgs e)
+        {
+            if (viewModel.IsBusy)
+                return;
+            var confirmed = await DisplayAlertAsync("Очистить журнал?",
+                "Все записи журнала будут удалены. Хомяки и игровой прогресс сохранятся.",
+                "Очистить", "Отмена");
+            if (confirmed)
+                await viewModel.ClearJournalAsync();
+        }
+
         protected override void OnAppearing()
         {
             base.OnAppearing();

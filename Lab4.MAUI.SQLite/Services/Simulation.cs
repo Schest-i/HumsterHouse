@@ -10,6 +10,7 @@ namespace Lab4.MAUI.SQLite.Services
         public DateTimeOffset Now { get; }
         public List<Hamster> Hamsters { get; }
         public List<Pregnancy> Pregnancies { get; }
+        public List<GameEvent> Events { get; } = [];
 
         public Simulation(AppDatabase database, GameState state, DateTimeOffset now,
             List<Hamster> hamsters, List<Pregnancy> pregnancies)
@@ -34,14 +35,14 @@ namespace Lab4.MAUI.SQLite.Services
             return hamster;
         }
 
-        public Task LogAsync(GameEventType type, string description, int? id = null)
+        public void Log(GameEventType type, string description, int? id = null)
         {
-            return LogAtAsync(Now, type, description, id);
+            LogAt(Now, type, description, id);
         }
 
-        public Task LogAtAsync(DateTimeOffset at, GameEventType type, string description, int? id = null)
+        public void LogAt(DateTimeOffset at, GameEventType type, string description, int? id = null)
         {
-            return Database.SaveEventAsync(new GameEvent
+            Events.Add(new GameEvent
             {
                 OccurredAt = at,
                 Type = type,

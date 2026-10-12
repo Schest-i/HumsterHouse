@@ -35,7 +35,7 @@ namespace Lab4.MAUI.SQLite.Services
                 var hamster = genetics.Catch(s.Now);
                 await database.SaveHamsterAsync(hamster);
                 s.Hamsters.Add(hamster);
-                await s.LogAsync(GameEventType.Catch, $"Пойман хомяк {hamster.Name} (#{hamster.Id}).", hamster.Id);
+                s.Log(GameEventType.Catch, $"Пойман хомяк {hamster.Name} (#{hamster.Id}).", hamster.Id);
             });
         }
 
@@ -63,58 +63,99 @@ namespace Lab4.MAUI.SQLite.Services
 
         public Task FeedAndWaterAllAsync()
         {
-            return RunGameOperationAsync(async s =>
+            return RunGameOperationAsync(s =>
             {
                 foreach (var hamster in s.Hamsters.Where(h => h.IsActive))
                 {
-                    await ApplyCareAsync(s, hamster, true);
-                    await ApplyCareAsync(s, hamster, false);
+                    ApplyCare(s, hamster, true);
+                    ApplyCare(s, hamster, false);
                 }
 
+                return Task.CompletedTask;
             });
         }
 
         public Task PlayAsync(int id)
         {
-            return RunGameOperationAsync(async s =>
+            return RunGameOperationAsync(s =>
             {
                 var hamster = s.FindAlive(id);
                 hamster.Happiness = Math.Min(100, hamster.Happiness + GameRules.PlayingHappiness);
                 hamster.LastPlayedAt = s.Now;
-                await s.LogAsync(GameEventType.Playing, $"С {hamster.Name} (#{id}) поиграли.", id);
+                s.Log(GameEventType.Playing, $"С {hamster.Name} (#{id}) поиграли.", id);
+                return Task.CompletedTask;
             });
         }
 
         private Task CareAsync(int id, bool food)
         {
-            return RunGameOperationAsync(async s =>
+            return RunGameOperationAsync(s =>
             {
                 var hamster = s.FindAlive(id);
-                await ApplyCareAsync(s, hamster, food);
+                ApplyCare(s, hamster, food);
+                return Task.CompletedTask;
             });
         }
 
-        private static async Task ApplyCareAsync(Simulation simulation, Hamster hamster, bool food)
+        private static void ApplyCare(Simulation simulation, Hamster hamster, bool food)
         {
             if (food)
                 hamster.LastFedAt = simulation.Now;
             else
                 hamster.LastWateredAt = simulation.Now;
 
-            await simulation.LogAsync(food ? GameEventType.Feeding : GameEventType.Watering,
+            simulation.Log(food ? GameEventType.Feeding : GameEventType.Watering,
                 $"{hamster.Name} (#{hamster.Id}): {(food ? "покормлен" : "напоен")}.", hamster.Id);
         }
 
         public Task ReleaseAsync(int id)
         {
-            return RunGameOperationAsync(async s =>
+            return RunGameOperationAsync(s =>
             {
                 var hamster = s.FindAlive(id);
                 hamster.IsReleased = true;
                 foreach (var pregnancy in s.Pregnancies.Where(p => p.Status == PregnancyStatus.Active &&
                     (p.MotherId == id || p.FatherId == id)))
                     pregnancy.Status = PregnancyStatus.Cancelled;
-                await s.LogAsync(GameEventType.Release, $"Хомяк {hamster.Name} (#{id}) выпущен из загона.", id);
+                s.Log(GameEventType.Release, $"Хомяк {hamster.Name} (#{id}) выпущен из загона.", id);
+                return Task.CompletedTask;
+            });
+        }
+
+        public Task ClearArchiveAsync()
+        {
+            return RunGameOperationAsync(async s =>
+            {
+                var parents = s.Pregnancies.Where(p => p.Status == PregnancyStatus.Active)
+                    .SelectMany(p => new[] { p.MotherId, p.FatherId }).ToHashSet();
+                var ids = s.Hamsters.Where(h => !h.IsAlive && !h.IsReleased && !parents.Contains(h.Id))
+                    .Select(h => h.Id).ToHashSet();
+                foreach (var hamster in s.Hamsters)
+                {
+                    if (hamster.MotherId.HasValue && ids.Contains(hamster.MotherId.Value))
+                        hamster.MotherId = null;
+                    if (hamster.FatherId.HasValue && ids.Contains(hamster.FatherId.Value))
+                        hamster.FatherId = null;
+                }
+
+                foreach (var entry in s.Events)
+                {
+                    if (entry.HamsterId.HasValue && ids.Contains(entry.HamsterId.Value))
+                        entry.HamsterId = null;
+                }
+
+                await database.DeleteArchivedHamstersAsync(ids);
+                s.Hamsters.RemoveAll(h => ids.Contains(h.Id));
+                s.Pregnancies.RemoveAll(p => ids.Contains(p.MotherId) || ids.Contains(p.FatherId));
+            });
+        }
+
+        public Task ClearJournalAsync()
+        {
+            return RunGameOperationAsync(async s =>
+            {
+                await database.ClearEventsAsync();
+                s.Events.Clear();
             });
         }
 
@@ -141,6 +182,8 @@ namespace Lab4.MAUI.SQLite.Services
                     s.Pregnancies.Remove(pregnancy);
                 }
 
+                foreach (var entry in s.Events.Where(e => e.HamsterId == id))
+                    entry.HamsterId = null;
                 await database.ClearHamsterEventReferencesAsync(id);
                 await database.DeleteHamsterAsync(hamster);
                 s.Hamsters.Remove(hamster);
@@ -215,10 +258,9 @@ namespace Lab4.MAUI.SQLite.Services
                     await Task.Run(() => cycle.ProcessAsync(simulation));
                     if (action is not null)
                         await action(simulation);
-                    foreach (var hamster in simulation.Hamsters)
-                        await database.SaveHamsterAsync(hamster);
-                    foreach (var pregnancy in simulation.Pregnancies)
-                        await database.SavePregnancyAsync(pregnancy);
+                    await database.UpdateHamstersAsync(simulation.Hamsters);
+                    await database.UpdatePregnanciesAsync(simulation.Pregnancies);
+                    await database.SaveEventsAsync(simulation.Events);
                     state.LastProcessedAt = now;
                     await database.SaveGameStateAsync(state);
                     snapshot = new GameSnapshot(now,
