@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:HamsterListPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                       xmlns:views="clr-namespace:Lab4.MAUI.SQLite.Views"
+                       xmlns:vm="clr-namespace:Lab4.MAUI.SQLite.ViewModels"
+                       x:Class="Lab4.MAUI.SQLite.Views.PenPage"
+                       x:DataType="vm:GameViewModel"
+                       Title="Загон">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <VerticalStackLayout Padding="16" Spacing="10">
+            <Label Text="{Binding Population}" FontSize="16" />
+            <Label Text="{Binding ClockText}" />
+            <Button Text="Поймать хомяка" Command="{Binding CatchCommand}" />
+            <Border Style="{StaticResource GameCard}" IsVisible="{Binding DebugEnabled}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Отладка" FontSize="16" />
+                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                        <Button Text="+1 ч" Command="{Binding Advance1Command}" />
+                        <Button Grid.Column="1" Text="+4 ч" Command="{Binding Advance4Command}" />
+                        <Button Grid.Column="2" Text="Полночь" Command="{Binding MidnightCommand}" />
+                    </Grid>
+                    <Button Text="Сделать всех счастливыми" Command="{Binding MakeAllHappyCommand}" />
+                    <Button Text="Накормить и напоить всех" Command="{Binding FeedAndWaterAllCommand}" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+        <CollectionView x:Name="HamsterList" Grid.Row="1" Margin="16,0"
+                        ItemsSource="{Binding Alive}" SelectionMode="Single"
+                        ItemTemplate="{StaticResource HamsterTemplate}">
+            <CollectionView.EmptyView>
+                <Label Text="Загон пуст. Поймай первого хомяка!" />
+            </CollectionView.EmptyView>
+        </CollectionView>
+        <Label Grid.Row="2" Text="{Binding Status}" Style="{StaticResource ErrorLabel}"
+               AutomationId="StatusMessage" />
+    </Grid>
+</views:HamsterListPage>

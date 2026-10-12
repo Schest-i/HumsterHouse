@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Lab4.MAUI.SQLite.ViewModels"
+             xmlns:rules="clr-namespace:Lab4.MAUI.SQLite.Configuration"
+             x:Class="Lab4.MAUI.SQLite.Views.HamsterDetailPage"
+             x:DataType="vm:HamsterDetailViewModel"
+             Title="Карточка хомяка">
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="14">
+            <Border Style="{StaticResource GameCard}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="{Binding Hamster.Name}" FontSize="26" />
+                    <Label Text="{Binding Hamster.Identity}" />
+                    <Label Text="{Binding Hamster.Stats}" FontSize="16" />
+                    <Label Text="{Binding Hamster.Mood}" Style="{StaticResource HeadingLabel}" />
+                    <Label Text="{Binding Hamster.Care}" />
+                    <Label Text="{Binding Hamster.Pregnancy}" />
+                    <Label Text="{Binding Hamster.Parents}" />
+                </VerticalStackLayout>
+            </Border>
+            <Border Style="{StaticResource GameCard}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Имя" Style="{StaticResource HeadingLabel}" />
+                    <Entry Text="{Binding Name, Mode=TwoWay}" Placeholder="Имя хомяка"
+                           MaxLength="{x:Static rules:GameRules.MaximumNameLength}"
+                           AutomationId="HamsterName" />
+                    <Button Text="Сохранить имя" Command="{Binding SaveNameCommand}" />
+                </VerticalStackLayout>
+            </Border>
+            <Border Style="{StaticResource GameCard}" IsVisible="{Binding IsAlive}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Уход" Style="{StaticResource HeadingLabel}" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Text="Покормить" Command="{Binding FeedCommand}" />
+                        <Button Grid.Column="1" Text="Напоить" Command="{Binding WaterCommand}" />
+                    </Grid>
+                    <Button Text="Поиграть" Command="{Binding PlayCommand}" />
+                    <Button Text="Отладка: сделать несчастным" Command="{Binding MakeUnhappyCommand}"
+                            IsVisible="{Binding DebugEnabled}" />
+                    <Button Text="Выпустить хомяка" Style="{StaticResource ReleaseButton}"
+                            Clicked="OnReleaseClicked" AutomationId="ReleaseHamster" />
+                </VerticalStackLayout>
+            </Border>
+            <Button Text="Удалить из архива навсегда" Style="{StaticResource DeleteButton}"
+                    IsVisible="{Binding IsArchived}" Clicked="OnDeleteClicked" />
+            <Label Text="{Binding Status}" Style="{StaticResource ErrorLabel}" AutomationId="StatusMessage" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

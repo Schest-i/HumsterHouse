@@ -1,10 +1,12 @@
-<?xml version="1.0" encoding="UTF-8" ?>
-<Shell
-    x:Class="Lab4.MAUI.SQLite.AppShell"
-    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:local="clr-namespace:Lab4.MAUI.SQLite"
-    Title="Хомякокалипсис"
-    FlyoutBehavior="Disabled">
-
+<?xml version="1.0" encoding="utf-8" ?>
+<Shell xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       x:Class="Lab4.MAUI.SQLite.AppShell"
+       Title="Хомякокалипсис"
+       FlyoutBehavior="Disabled">
+    <TabBar>
+        <ShellContent x:Name="PenTab" Title="Загон" Route="pen" />
+        <ShellContent x:Name="ArchiveTab" Title="Архив" Route="archive" />
+        <ShellContent x:Name="EventsTab" Title="Журнал" Route="events" />
+    </TabBar>
 </Shell>

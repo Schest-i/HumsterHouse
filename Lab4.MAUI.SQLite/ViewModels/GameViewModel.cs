@@ -7,35 +7,8 @@ namespace Lab4.MAUI.SQLite.ViewModels
     public sealed class GameViewModel : ObservableViewModel
     {
         private readonly GameEngine engine;
-        private bool isBusy;
-        private string status = string.Empty;
         private string clockText = string.Empty;
         private string population = "Загон пуст";
-        public bool IsBusy
-        {
-            get
-            {
-                return isBusy;
-            }
-
-            private set
-            {
-                Set(ref isBusy, value);
-            }
-        }
-
-        public string Status
-        {
-            get
-            {
-                return status;
-            }
-
-            private set
-            {
-                Set(ref status, value);
-            }
-        }
 
         public string ClockText
         {
@@ -43,7 +16,6 @@ namespace Lab4.MAUI.SQLite.ViewModels
             {
                 return clockText;
             }
-
             private set
             {
                 Set(ref clockText, value);
@@ -56,10 +28,17 @@ namespace Lab4.MAUI.SQLite.ViewModels
             {
                 return population;
             }
-
             private set
             {
                 Set(ref population, value);
+            }
+        }
+
+        public GameSnapshot? Snapshot
+        {
+            get
+            {
+                return engine.Snapshot;
             }
         }
 
@@ -69,111 +48,101 @@ namespace Lab4.MAUI.SQLite.ViewModels
         public AsyncCommand RefreshCommand { get; }
         public AsyncCommand CatchCommand { get; }
         public AsyncCommand FeedAndWaterAllCommand { get; }
-        public AsyncCommand Advance12Command { get; }
-        public AsyncCommand Advance24Command { get; }
-        public AsyncCommand MidnightCommand { get; }
-        public AsyncCommand MakeAllHappyCommand { get; }
-
-        public bool DebugEnabled
-        {
-            get
-            {
-#if DEBUG
-                return true;
-#else
-                return false;
-#endif
-            }
-        }
+        public AsyncCommand? Advance1Command { get; }
+        public AsyncCommand? Advance4Command { get; }
+        public AsyncCommand? MidnightCommand { get; }
+        public AsyncCommand? MakeAllHappyCommand { get; }
 
         public GameViewModel(GameEngine engine)
         {
             this.engine = engine;
-            RefreshCommand = Command(RefreshAsync);
-            CatchCommand = Command(() => PerformAsync(async () =>
-            {
-                await engine.CatchAsync();
-            }));
-            FeedAndWaterAllCommand = Command(() => PerformAsync(async () =>
-            {
-                await engine.FeedAndWaterAllAsync();
-            }));
-            Advance12Command = Command(() => AdvanceAsync(12));
-            Advance24Command = Command(() => AdvanceAsync(24));
-            MidnightCommand = Command(() => PerformAsync(async () =>
-            {
+            RefreshCommand = new AsyncCommand(RefreshAsync);
+            CatchCommand = new AsyncCommand(CatchAsync);
+            FeedAndWaterAllCommand = new AsyncCommand(FeedAndWaterAllAsync);
 #if DEBUG
-                await engine.AdvanceToMidnightAsync();
-#else
-                await Task.CompletedTask;
+            Advance1Command = new AsyncCommand(Advance1Async);
+            Advance4Command = new AsyncCommand(Advance4Async);
+            MidnightCommand = new AsyncCommand(AdvanceToMidnightAsync);
+            MakeAllHappyCommand = new AsyncCommand(MakeAllHappyAsync);
 #endif
-            }));
-            MakeAllHappyCommand = Command(() => PerformAsync(async () =>
-            {
-#if DEBUG
-                await engine.MakeAllHappyAsync();
-#else
-                await Task.CompletedTask;
-#endif
-            }));
         }
 
-        private AsyncCommand Command(Func<Task> action)
+        public Task RefreshAsync()
         {
-            return new(action, e => Status = e.Message);
+            return RunAsync(async () =>
+            {
+                await engine.RefreshAsync();
+                Update();
+            });
         }
 
-        public async Task RefreshAsync()
+        private Task CatchAsync()
         {
-            if (IsBusy)
-                return;
-            IsBusy = true;
-            try
-            {
-                await LoadAsync();
-            }
-            catch (Exception e)
-            {
-                Status = e.Message;
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        private async Task PerformAsync(Func<Task> action)
-        {
-            if (IsBusy)
-                return;
-            IsBusy = true;
-            try
+            return RunAsync(async () =>
             {
                 Status = string.Empty;
-                await action();
-                await LoadAsync();
-            }
-            finally
+                await engine.CatchAsync();
+                Update();
+            });
+        }
+
+        private Task FeedAndWaterAllAsync()
+        {
+            return RunAsync(async () =>
             {
-                IsBusy = false;
-            }
+                Status = string.Empty;
+                await engine.FeedAndWaterAllAsync();
+                Update();
+            });
+        }
+
+#if DEBUG
+        private Task Advance1Async()
+        {
+            return AdvanceAsync(1);
+        }
+
+        private Task Advance4Async()
+        {
+            return AdvanceAsync(4);
         }
 
         private Task AdvanceAsync(int hours)
         {
-            return PerformAsync(async () =>
+            return RunAsync(async () =>
             {
-#if DEBUG
+                Status = string.Empty;
                 await engine.AdvanceAsync(TimeSpan.FromHours(hours));
-#else
-                await Task.CompletedTask;
-#endif
+                Update();
             });
         }
 
-        private async Task LoadAsync()
+        private Task AdvanceToMidnightAsync()
         {
-            var snapshot = await engine.GetSnapshotAsync();
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
+                await engine.AdvanceToMidnightAsync();
+                Update();
+            });
+        }
+
+        private Task MakeAllHappyAsync()
+        {
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
+                await engine.MakeAllHappyAsync();
+                Update();
+            });
+        }
+#endif
+
+        public void Update()
+        {
+            var snapshot = Snapshot;
+            if (snapshot is null)
+                return;
             Replace(Alive, snapshot.Hamsters.Where(h => h.IsAlive).Select(h => CreateRow(h, snapshot)));
             Replace(Archived, snapshot.Hamsters.Where(h => !h.IsAlive).Select(h => CreateRow(h, snapshot)));
             Replace(Events, snapshot.Events.Select(e => new EventRow(e)));

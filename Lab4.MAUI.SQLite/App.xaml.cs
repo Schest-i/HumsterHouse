@@ -4,15 +4,16 @@ namespace Lab4.MAUI.SQLite
 {
     public partial class App : Application
     {
-        private readonly AppShell shell;
-        public App(AppShell shell)
+        private readonly IServiceProvider services;
+        public App(IServiceProvider services)
         {
-            this.shell = shell;
+            this.services = services;
             InitializeComponent();
         }
 
         protected override Window CreateWindow(IActivationState? activationState)
         {
+            var shell = services.GetRequiredService<AppShell>();
             var window = new Window(shell);
             window.Activated += (_, _) => shell.StartUpdates();
             window.Resumed += (_, _) => shell.StartUpdates();

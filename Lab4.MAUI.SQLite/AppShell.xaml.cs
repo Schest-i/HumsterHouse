@@ -14,16 +14,9 @@ namespace Lab4.MAUI.SQLite
             this.viewModel = viewModel;
             this.services = services;
             InitializeComponent();
-            SetValue(Shell.TabBarBackgroundColorProperty, GameUi.Paper);
-            SetValue(Shell.TabBarForegroundColorProperty, GameUi.Green);
-            SetValue(Shell.TabBarUnselectedColorProperty, GameUi.Ink);
-            SetValue(Shell.BackgroundColorProperty, GameUi.Paper);
-            SetValue(Shell.TitleColorProperty, GameUi.Ink);
-            var tabs = new TabBar();
-            tabs.Items.Add(new ShellContent { Title = "Загон", Route = "pen", Content = new PenPage(viewModel, OpenHamsterAsync) });
-            tabs.Items.Add(new ShellContent { Title = "Архив", Route = "archive", Content = new ArchivePage(viewModel, OpenHamsterAsync) });
-            tabs.Items.Add(new ShellContent { Title = "Журнал", Route = "events", Content = new EventLogPage(viewModel) });
-            Items.Add(tabs);
+            PenTab.Content = new PenPage(viewModel, OpenHamsterAsync);
+            ArchiveTab.Content = new ArchivePage(viewModel, OpenHamsterAsync);
+            EventsTab.Content = new EventLogPage(viewModel);
         }
 
         private async Task OpenHamsterAsync(int id)
@@ -61,7 +54,7 @@ namespace Lab4.MAUI.SQLite
             {
                 await viewModel.RefreshAsync();
                 if (Navigation.NavigationStack.LastOrDefault() is HamsterDetailPage page)
-                    await page.RefreshAsync();
+                    page.Refresh();
             }
             finally
             {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:HamsterListPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                       xmlns:views="clr-namespace:Lab4.MAUI.SQLite.Views"
+                       xmlns:vm="clr-namespace:Lab4.MAUI.SQLite.ViewModels"
+                       x:Class="Lab4.MAUI.SQLite.Views.ArchivePage"
+                       x:DataType="vm:GameViewModel"
+                       Title="Архив">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <Label Text="История поколений" Style="{StaticResource TitleLabel}" Margin="16" />
+        <CollectionView x:Name="HamsterList" Grid.Row="1" Margin="16,0"
+                        ItemsSource="{Binding Archived}" SelectionMode="Single"
+                        ItemTemplate="{StaticResource HamsterTemplate}">
+            <CollectionView.EmptyView>
+                <Label Text="Архив пока пуст." />
+            </CollectionView.EmptyView>
+        </CollectionView>
+        <Label Grid.Row="2" Text="{Binding Status}" Style="{StaticResource ErrorLabel}"
+               AutomationId="StatusMessage" />
+    </Grid>
+</views:HamsterListPage>

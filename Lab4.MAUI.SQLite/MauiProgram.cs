@@ -23,6 +23,7 @@ namespace Lab4.MAUI.SQLite
             builder.Services.AddSingleton<IGameClock, GameClock>();
             builder.Services.AddSingleton<GeneticsService>();
             builder.Services.AddSingleton<BattleService>();
+            builder.Services.AddSingleton<GameCycle>();
             builder.Services.AddSingleton<GameEngine>();
             builder.Services.AddSingleton<GameViewModel>();
             builder.Services.AddTransient<HamsterDetailViewModel>();

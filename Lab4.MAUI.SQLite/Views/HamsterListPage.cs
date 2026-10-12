@@ -12,7 +12,6 @@ namespace Lab4.MAUI.SQLite.Views
             ViewModel = viewModel;
             this.openHamster = openHamster;
             BindingContext = viewModel;
-            BackgroundColor = GameUi.Paper;
         }
 
         protected void BindSelection(CollectionView list)
@@ -39,10 +38,10 @@ namespace Lab4.MAUI.SQLite.Views
             };
         }
 
-        protected override async void OnAppearing()
+        protected override void OnAppearing()
         {
             base.OnAppearing();
-            await ViewModel.RefreshAsync();
+            ViewModel.Update();
         }
     }
 }

@@ -6,35 +6,21 @@ namespace Lab4.MAUI.SQLite.ViewModels
     public sealed class HamsterDetailViewModel : ObservableViewModel
     {
         private readonly GameEngine engine;
+        private readonly GameViewModel game;
         private int id;
         private string name = string.Empty;
         private string persistedName = string.Empty;
-        private string status = string.Empty;
         private HamsterRow? hamster;
-        private bool busy;
+
         public string Name
         {
             get
             {
                 return name;
             }
-
             set
             {
                 Set(ref name, value);
-            }
-        }
-
-        public string Status
-        {
-            get
-            {
-                return status;
-            }
-
-            private set
-            {
-                Set(ref status, value);
             }
         }
 
@@ -44,7 +30,6 @@ namespace Lab4.MAUI.SQLite.ViewModels
             {
                 return hamster;
             }
-
             private set
             {
                 Set(ref hamster, value);
@@ -69,148 +54,134 @@ namespace Lab4.MAUI.SQLite.ViewModels
             }
         }
 
-        public bool IsBusy
-        {
-            get
-            {
-                return busy;
-            }
-
-            private set
-            {
-                Set(ref busy, value);
-            }
-        }
-
-        public bool DebugEnabled
-        {
-            get
-            {
-#if DEBUG
-                return true;
-#else
-                return false;
-#endif
-            }
-        }
-
         public AsyncCommand SaveNameCommand { get; }
         public AsyncCommand FeedCommand { get; }
         public AsyncCommand WaterCommand { get; }
         public AsyncCommand PlayCommand { get; }
-        public AsyncCommand MakeUnhappyCommand { get; }
+        public AsyncCommand? MakeUnhappyCommand { get; }
 
-        public HamsterDetailViewModel(GameEngine engine)
+        public HamsterDetailViewModel(GameEngine engine, GameViewModel game)
         {
             this.engine = engine;
-            SaveNameCommand = Command(async () =>
-            {
-                await engine.RenameAsync(id, Name);
-            }, resetName: true);
-            FeedCommand = Command(async () =>
-            {
-                await engine.FeedAsync(id);
-            });
-            WaterCommand = Command(async () =>
-            {
-                await engine.WaterAsync(id);
-            });
-            PlayCommand = Command(async () =>
-            {
-                await engine.PlayAsync(id);
-            });
-            MakeUnhappyCommand = Command(async () =>
-            {
+            this.game = game;
+            SaveNameCommand = new AsyncCommand(SaveNameAsync);
+            FeedCommand = new AsyncCommand(FeedAsync);
+            WaterCommand = new AsyncCommand(WaterAsync);
+            PlayCommand = new AsyncCommand(PlayAsync);
 #if DEBUG
-                await engine.MakeUnhappyAsync(id);
-#else
-                await Task.CompletedTask;
+            MakeUnhappyCommand = new AsyncCommand(MakeUnhappyAsync);
 #endif
-            });
-        }
-
-        private AsyncCommand Command(Func<Task> action, bool resetName = false)
-        {
-            return new(async () =>
-            {
-                if (IsBusy)
-                    return;
-                IsBusy = true;
-                try
-                {
-                    Status = string.Empty;
-                    await action();
-                    await LoadAsync(resetName);
-                }
-                finally
-                {
-                    IsBusy = false;
-                }
-            }, e => Status = e.Message);
         }
 
         public async Task OpenAsync(int hamsterId)
         {
             id = hamsterId;
-            await RefreshAsync();
+            await game.RefreshAsync();
+            Refresh();
         }
 
-        public async Task RefreshAsync()
+        public void Refresh()
         {
-            if (IsBusy)
+            if (!IsBusy)
+                Load();
+        }
+
+        private Task SaveNameAsync()
+        {
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
+                await engine.RenameAsync(id, Name);
+                game.Update();
+                Load(resetName: true);
+            });
+        }
+
+        private Task FeedAsync()
+        {
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
+                await engine.FeedAsync(id);
+                game.Update();
+                Load();
+            });
+        }
+
+        private Task WaterAsync()
+        {
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
+                await engine.WaterAsync(id);
+                game.Update();
+                Load();
+            });
+        }
+
+        private Task PlayAsync()
+        {
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
+                await engine.PlayAsync(id);
+                game.Update();
+                Load();
+            });
+        }
+
+#if DEBUG
+        private Task MakeUnhappyAsync()
+        {
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
+                await engine.MakeUnhappyAsync(id);
+                game.Update();
+                Load();
+            });
+        }
+#endif
+
+        private void Load(bool resetName = false)
+        {
+            var snapshot = game.Snapshot;
+            if (snapshot is null)
                 return;
-            IsBusy = true;
-            try
-            {
-                await LoadAsync();
-            }
-            catch (Exception e)
-            {
-                Status = e.Message;
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        private async Task LoadAsync(bool resetName = false)
-        {
-            var snapshot = await engine.GetSnapshotAsync();
             var record = snapshot.Hamsters.FirstOrDefault(h => h.Id == id);
             if (record is null)
             {
                 Hamster = null;
-                Status = "Хомяк больше не существует.";
+                Status = "Хомяк больше не находится в игре.";
                 return;
             }
 
-            Hamster = new HamsterRow(record, snapshot.Now, snapshot.Pregnancies.FirstOrDefault(p => p.MotherId == id && p.Status == PregnancyStatus.Active));
+            Hamster = new HamsterRow(record, snapshot.Now, snapshot.Pregnancies.FirstOrDefault(p =>
+                p.MotherId == id && p.Status == PregnancyStatus.Active));
             // Periodic refresh must not overwrite an unsaved name being typed.
             if (resetName || Name == persistedName)
                 Name = record.Name;
             persistedName = record.Name;
         }
 
-        public async Task<bool> DeleteAsync()
+        public Task<bool> ReleaseAsync()
         {
-            if (IsBusy)
-                return false;
-            IsBusy = true;
-            try
+            return RunAsync(async () =>
             {
+                Status = string.Empty;
+                await engine.ReleaseAsync(id);
+                game.Update();
+            });
+        }
+
+        public Task<bool> DeleteAsync()
+        {
+            return RunAsync(async () =>
+            {
+                Status = string.Empty;
                 await engine.DeleteArchivedAsync(id);
-                return true;
-            }
-            catch (Exception e)
-            {
-                Status = e.Message;
-                return false;
-            }
-            finally
-            {
-                IsBusy = false;
-            }
+                game.Update();
+            });
         }
     }
 }

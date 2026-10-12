@@ -45,32 +45,16 @@ namespace Lab4.MAUI.SQLite.Data
             return await db.Table<Hamster>().OrderBy(h => h.Id).ToListAsync();
         }
 
-        public async Task<List<Hamster>> GetAliveHamstersAsync()
+        public async Task<int> SaveHamsterAsync(Hamster hamster)
         {
             var db = await GetDatabaseAsync();
-            return await db.Table<Hamster>().Where(h => h.IsAlive).OrderBy(h => h.Id).ToListAsync();
+            return hamster.Id == 0 ? await db.InsertAsync(hamster) : await db.UpdateAsync(hamster);
         }
 
-        public async Task<List<Hamster>> GetDeadHamstersAsync()
+        public async Task<int> DeleteHamsterAsync(Hamster hamster)
         {
             var db = await GetDatabaseAsync();
-            return await db.Table<Hamster>().Where(h => !h.IsAlive).OrderBy(h => h.Id).ToListAsync();
-        }
-
-        public Task<Hamster?> GetHamsterAsync(int id)
-        {
-            return FindAsync<Hamster>(id);
-        }
-
-        public Task<int> SaveHamsterAsync(Hamster hamster)
-        {
-            return SaveAsync(hamster, hamster.Id);
-        }
-
-        // Physical deletion for the archive. For a death, save IsAlive = false.
-        public Task<int> DeleteHamsterAsync(Hamster hamster)
-        {
-            return DeleteAsync(hamster);
+            return await db.DeleteAsync(hamster);
         }
 
         public async Task<List<Pregnancy>> GetPregnanciesAsync()
@@ -79,51 +63,44 @@ namespace Lab4.MAUI.SQLite.Data
             return await db.Table<Pregnancy>().OrderBy(p => p.DueAt).ToListAsync();
         }
 
-        public async Task<List<Pregnancy>> GetActivePregnanciesAsync()
+        public async Task<int> SavePregnancyAsync(Pregnancy pregnancy)
         {
             var db = await GetDatabaseAsync();
-            return await db.Table<Pregnancy>().Where(p => p.Status == PregnancyStatus.Active).OrderBy(p => p.DueAt).ToListAsync();
+            return pregnancy.Id == 0 ? await db.InsertAsync(pregnancy) : await db.UpdateAsync(pregnancy);
         }
 
-        public Task<Pregnancy?> GetPregnancyAsync(int id)
-        {
-            return FindAsync<Pregnancy>(id);
-        }
-
-        public Task<int> SavePregnancyAsync(Pregnancy pregnancy)
-        {
-            return SaveAsync(pregnancy, pregnancy.Id);
-        }
-
-        public Task<int> DeletePregnancyAsync(Pregnancy pregnancy)
-        {
-            return DeleteAsync(pregnancy);
-        }
-
-        public async Task<List<GameEvent>> GetEventsAsync()
+        public async Task<int> DeletePregnancyAsync(Pregnancy pregnancy)
         {
             var db = await GetDatabaseAsync();
-            return await db.Table<GameEvent>().OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id).ToListAsync();
+            return await db.DeleteAsync(pregnancy);
         }
 
-        public Task<GameEvent?> GetEventAsync(int id)
+        public async Task<List<GameEvent>> GetEventsAsync(int limit = 200)
         {
-            return FindAsync<GameEvent>(id);
+            var db = await GetDatabaseAsync();
+            return await db.Table<GameEvent>()
+                .OrderByDescending(e => e.OccurredAt)
+                .ThenByDescending(e => e.Id)
+                .Take(limit)
+                .ToListAsync();
         }
 
-        public Task<int> SaveEventAsync(GameEvent gameEvent)
+        public async Task<int> SaveEventAsync(GameEvent gameEvent)
         {
-            return SaveAsync(gameEvent, gameEvent.Id);
+            var db = await GetDatabaseAsync();
+            return gameEvent.Id == 0 ? await db.InsertAsync(gameEvent) : await db.UpdateAsync(gameEvent);
         }
 
-        public Task<int> DeleteEventAsync(GameEvent gameEvent)
+        public async Task ClearHamsterEventReferencesAsync(int hamsterId)
         {
-            return DeleteAsync(gameEvent);
+            var db = await GetDatabaseAsync();
+            await db.ExecuteAsync("UPDATE GameEvents SET HamsterId = NULL WHERE HamsterId = ?", hamsterId);
         }
 
-        public Task<GameState?> GetGameStateAsync()
+        public async Task<GameState?> GetGameStateAsync()
         {
-            return FindAsync<GameState>(GameState.SingleRecordId);
+            var db = await GetDatabaseAsync();
+            return await db.FindAsync<GameState>(GameState.SingleRecordId);
         }
 
         public async Task<int> SaveGameStateAsync(GameState state)
@@ -134,39 +111,22 @@ namespace Lab4.MAUI.SQLite.Data
             return await db.InsertOrReplaceAsync(state);
         }
 
-        public async Task<int> DeleteGameStateAsync()
-        {
-            var db = await GetDatabaseAsync();
-            return await db.DeleteAsync<GameState>(GameState.SingleRecordId);
-        }
-
-        private async Task<T?> FindAsync<T>(int id)
-            where T : class, new()
-        {
-            var db = await GetDatabaseAsync();
-            return await db.FindAsync<T>(id);
-        }
-
-        // Id = 0 means a new record; SQLite assigns its auto-incremented Id.
-        private async Task<int> SaveAsync(object item, int id)
-        {
-            var db = await GetDatabaseAsync();
-            return id == 0 ? await db.InsertAsync(item) : await db.UpdateAsync(item);
-        }
-
-        private async Task<int> DeleteAsync(object item)
-        {
-            var db = await GetDatabaseAsync();
-            return await db.DeleteAsync(item);
-        }
-
-        // The future engine can save hamsters, births, events and its timestamp
-        // atomically. Use the supplied connection; the callback must be synchronous.
-        public async Task RunInTransactionAsync(Action<SQLiteConnection> action)
+        // GameEngine serializes operations. Await the whole action before committing.
+        public async Task RunInTransactionAsync(Func<Task> action)
         {
             ArgumentNullException.ThrowIfNull(action);
             var db = await GetDatabaseAsync();
-            await db.RunInTransactionAsync(action);
+            await db.ExecuteAsync("BEGIN IMMEDIATE TRANSACTION");
+            try
+            {
+                await action();
+                await db.ExecuteAsync("COMMIT");
+            }
+            catch
+            {
+                await db.ExecuteAsync("ROLLBACK");
+                throw;
+            }
         }
     }
 }

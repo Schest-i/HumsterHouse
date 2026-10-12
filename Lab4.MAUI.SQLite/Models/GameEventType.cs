@@ -13,6 +13,7 @@ namespace Lab4.MAUI.SQLite.Models
         Death,
         Battle,
         JudgmentNight,
-        Playing
+        Playing,
+        Release
     }
 }

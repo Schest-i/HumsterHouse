@@ -4,7 +4,7 @@ namespace Lab4.MAUI.SQLite.Configuration
     {
         public static readonly TimeSpan BreedingInterval = TimeSpan.FromHours(6);
         public static readonly TimeSpan PregnancyDuration = TimeSpan.FromHours(2);
-        public static readonly TimeSpan SurvivalWithoutCare = TimeSpan.FromHours(32);
+        public static readonly TimeSpan SurvivalWithoutCare = TimeSpan.FromHours(8);
         public const int UnhappyThreshold = 30;
         public const int HappinessLossPerHour = 4;
         public const int PlayingHappiness = 30;

@@ -28,5 +28,15 @@ namespace Lab4.MAUI.SQLite.Models
         public int? FatherId { get; set; }
         public int Generation { get; set; }
         public bool IsAlive { get; set; } = true;
+        public bool IsReleased { get; set; }
+
+        [Ignore]
+        public bool IsActive
+        {
+            get
+            {
+                return IsAlive && !IsReleased;
+            }
+        }
     }
 }

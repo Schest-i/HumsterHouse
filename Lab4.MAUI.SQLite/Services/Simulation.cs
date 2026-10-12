@@ -1,20 +1,20 @@
-using SQLite;
+using Lab4.MAUI.SQLite.Data;
 using Lab4.MAUI.SQLite.Models;
 
 namespace Lab4.MAUI.SQLite.Services
 {
     internal sealed class Simulation
     {
-        public SQLiteConnection Db { get; }
+        public AppDatabase Database { get; }
         public GameState State { get; }
         public DateTimeOffset Now { get; }
         public List<Hamster> Hamsters { get; }
         public List<Pregnancy> Pregnancies { get; }
 
-        public Simulation(SQLiteConnection db, GameState state, DateTimeOffset now,
+        public Simulation(AppDatabase database, GameState state, DateTimeOffset now,
             List<Hamster> hamsters, List<Pregnancy> pregnancies)
         {
-            Db = db;
+            Database = database;
             State = state;
             Now = now;
             Hamsters = hamsters;
@@ -29,19 +29,19 @@ namespace Lab4.MAUI.SQLite.Services
         public Hamster FindAlive(int id)
         {
             var hamster = Find(id);
-            if (!hamster.IsAlive)
-                throw new InvalidOperationException("Этот хомяк уже в архиве.");
+            if (!hamster.IsActive)
+                throw new InvalidOperationException("Этот хомяк больше не находится в загоне.");
             return hamster;
         }
 
-        public void Log(GameEventType type, string description, int? id = null)
+        public Task LogAsync(GameEventType type, string description, int? id = null)
         {
-            LogAt(Now, type, description, id);
+            return LogAtAsync(Now, type, description, id);
         }
 
-        public void LogAt(DateTimeOffset at, GameEventType type, string description, int? id = null)
+        public Task LogAtAsync(DateTimeOffset at, GameEventType type, string description, int? id = null)
         {
-            Db.Insert(new GameEvent
+            return Database.SaveEventAsync(new GameEvent
             {
                 OccurredAt = at,
                 Type = type,
